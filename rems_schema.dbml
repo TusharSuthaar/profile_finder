@@ -1,0 +1,145 @@
+Project REMS {
+  database_type: 'PostgreSQL'
+  Note: 'Real Estate Management System schema'
+}
+
+Enum unit_status {
+  occupied
+  vacant
+}
+
+Enum payment_status {
+  pending
+  approved
+  rejected
+}
+
+Enum approver_role {
+  owner
+  manager
+}
+
+Table owners {
+  owner_id bigint [pk, increment]
+  name varchar(150) [not null]
+  email varchar(255) [not null, unique]
+  phone varchar(30)
+
+  indexes {
+    (email)
+  }
+}
+
+Table managers {
+  manager_id bigint [pk, increment]
+  name varchar(150) [not null]
+  email varchar(255) [not null, unique]
+  phone varchar(30)
+  owner_id bigint [not null]
+
+  indexes {
+    (email)
+    (owner_id)
+  }
+}
+
+Table properties {
+  property_id bigint [pk, increment]
+  property_name varchar(200) [not null]
+  location text [not null]
+  owner_id bigint [not null]
+  manager_id bigint [not null]
+
+  indexes {
+    (owner_id)
+    (manager_id)
+  }
+}
+
+Table units {
+  unit_id bigint [pk, increment]
+  property_id bigint [not null]
+  unit_number varchar(50) [not null]
+  rent numeric(12,2) [not null]
+  status unit_status [not null, default: 'vacant']
+
+  indexes {
+    (property_id)
+    (property_id, unit_number) [unique]
+  }
+}
+
+Table tenants {
+  tenant_id bigint [pk, increment]
+  name varchar(150) [not null]
+  email varchar(255) [not null, unique]
+  phone varchar(30)
+  unit_id bigint [not null, unique]
+  lease_start date [not null]
+  lease_end date
+
+  indexes {
+    (email)
+    (unit_id)
+  }
+}
+
+Table payments {
+  payment_id bigint [pk, increment]
+  tenant_id bigint [not null]
+  amount numeric(12,2) [not null]
+  payment_month date [not null]
+  payment_date date [not null]
+  payment_proof_url text
+  status payment_status [not null, default: 'pending']
+  approved_by_user_id bigint
+  approved_by_role approver_role
+  approved_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+
+  Note: 'approved_by_user_id is polymorphic and points to either owners.owner_id or managers.manager_id based on approved_by_role'
+
+  indexes {
+    (tenant_id)
+    (payment_month)
+    (status)
+    (approved_by_user_id, approved_by_role)
+  }
+}
+
+Table documents {
+  document_id bigint [pk, increment]
+  document_name varchar(255) [not null]
+  document_type varchar(100) [not null]
+  file_url text [not null]
+  property_id bigint
+  tenant_id bigint
+  manager_id bigint
+  unit_id bigint
+  uploaded_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (property_id)
+    (tenant_id)
+    (manager_id)
+    (unit_id)
+  }
+}
+
+Ref: managers.owner_id > owners.owner_id [delete: cascade, update: cascade]
+
+Ref: properties.owner_id > owners.owner_id [delete: cascade, update: cascade]
+Ref: properties.manager_id > managers.manager_id [delete: restrict, update: cascade]
+
+Ref: units.property_id > properties.property_id [delete: cascade, update: cascade]
+
+Ref: tenants.unit_id > units.unit_id [delete: restrict, update: cascade]
+
+Ref: payments.tenant_id > tenants.tenant_id [delete: cascade, update: cascade]
+Ref: payments.approved_by_user_id > owners.owner_id [delete: set null, update: cascade]
+Ref: payments.approved_by_user_id > managers.manager_id [delete: set null, update: cascade]
+
+Ref: documents.property_id > properties.property_id [delete: set null, update: cascade]
+Ref: documents.tenant_id > tenants.tenant_id [delete: set null, update: cascade]
+Ref: documents.manager_id > managers.manager_id [delete: set null, update: cascade]
+Ref: documents.unit_id > units.unit_id [delete: set null, update: cascade]
